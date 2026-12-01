@@ -82,14 +82,12 @@ if MODE != "json_infer":
 
 # Count the time it takes for the Spark job to finish the collect() function
 results = df_query.collect()
-t1 = time.perf_counter()
-elapsed = t1 - t0
+elapsed = time.perf_counter() - t0
 
 
-# Print the query results
+# Reconstruct small DataFrame from collected rows so .show() doesn't re-run the Spark job
 print(f"\n=== Query results ({MODE}) ===")
-for row in results:
-    print(f"Year: {row['year']} | Avg Stars: {row['avg_stars']:.4f}")
+spark.createDataFrame(results, schema=df_query.schema).show(truncate=False)
 
 
 # Print the explanation of the Physical Plan and the execution time

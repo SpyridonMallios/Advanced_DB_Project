@@ -48,6 +48,7 @@ business_schema = T.StructType([
     T.StructField("stars", T.DoubleType(), nullable=True),
     T.StructField("review_count", T.IntegerType(), nullable=True),
     T.StructField("is_open", T.IntegerType(), nullable=True),
+    T.StructField("categories", T.StringType(), nullable=True)
     T.StructField("attributes", T.StringType(), nullable=True),
     T.StructField("hours", T.StringType(), nullable=True)
 ])
