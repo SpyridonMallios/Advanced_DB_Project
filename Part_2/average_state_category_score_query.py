@@ -1,11 +1,10 @@
 import sys
 import time
 from pyspark.sql import SparkSession
-from pyspark.sql import types as T
 from pyspark.sql import functions as F
 from pyspark.sql.window import Window
 
-# Choose the file format using the appropriate argument
+# Choose the execution format using the appropriate argument
 if len(sys.argv) < 2 or sys.argv[1] not in ("dataframe", "sql_api"):
     print("The command should be: spark-submit spark.py <dataframe|sql_api>")
     sys.exit(1)
@@ -17,7 +16,9 @@ spark = (
     .appName(f"Benchmark_State_Category_Average_Score_{MODE}")
     .getOrCreate()
 )
+
 sc = spark.sparkContext
+sc.setLogLevel("WARN")
 
 
 print('Spark version:', spark.version)
@@ -27,14 +28,13 @@ print('Shuffle partitions:', spark.conf.get('spark.sql.shuffle.partitions'))
 print('AQE enabled:', spark.conf.get('spark.sql.adaptive.enabled'))
 
 
-# The paths for the business and review data in JSON and Parquet format
-JSON_YELP_BUSINESS_PATH = 'hdfs:///advdb/raw/yelp_academic_dataset_business.json'
-JSON_YELP_REVIEW_PATH = 'hdfs:///advdb/raw/yelp_academic_dataset_review.json'
+# The paths for the business and review data in Parquet format
 PARQUET_YELP_BUSINESS_PATH = 'hdfs:///advdb/parquet/yelp_business'
 PARQUET_YELP_REVIEW_PATH = 'hdfs:///advdb/parquet/yelp_review'
 
 df_business = spark.read.parquet(PARQUET_YELP_BUSINESS_PATH)
 df_review = spark.read.parquet(PARQUET_YELP_REVIEW_PATH)
+
 
 def build_df_query(df_business, df_review):
     # Explode the comma-separated categories into individual rows
@@ -72,15 +72,13 @@ def build_df_query(df_business, df_review):
         df_joined
         .groupBy("state", "category")
         .agg(
-            F.countDistinct("business_id").alias("category_business_count"),
             F.count("*").alias("#"),
-            F.round(F.avg("review_stars"), 2).alias("avg_stars"),
+            F.avg(("review_stars")).alias("avg_stars"),
             F.round(
                 (F.sum(F.when(F.col("review_stars") == 5.0, 1).otherwise(0)) / F.count("*")) * 100, 2
             ).alias("5 star %")
         )
-        .filter(F.col("category_business_count") >= 500)
-        .drop("category_business_count")
+        .filter(F.col("#") >= 500)
     )
 
 
@@ -95,6 +93,7 @@ def build_df_query(df_business, df_review):
         .withColumn("rank", F.row_number().over(window_spec))
         .filter(F.col("rank") <= 3)
         .orderBy("state", "rank")
+        .withColumn("avg_stars", F.round(F.col("avg_stars"), 2))
         .drop("rank")
     )
 
@@ -115,7 +114,7 @@ def build_sql_query(spark, df_business, df_review):
         SELECT DISTINCT
             b.business_id,
             b.state,
-            EXPLODE(SPLIT(b.categories, ',\\\\s*')) AS category
+            EXPLODE(SPLIT(b.categories, ',\s*')) AS category
         FROM business b
         INNER JOIN valid_states vs ON b.state = vs.state
         WHERE b.categories IS NOT NULL
@@ -125,14 +124,14 @@ def build_sql_query(spark, df_business, df_review):
             be.state,
             be.category,
             COUNT(*) AS `#`,
-            ROUND(AVG(r.stars), 2) AS avg_stars,
+            AVG(r.stars) AS avg_stars,
             ROUND(
                 (SUM(CASE WHEN r.stars = 5.0 THEN 1 ELSE 0 END) / COUNT(*)) * 100, 2
             ) AS `5 star %`
         FROM business_exploded be
         INNER JOIN review r ON be.business_id = r.business_id
         GROUP BY be.state, be.category
-        HAVING COUNT(DISTINCT be.business_id) >= 500
+        HAVING COUNT(*) >= 500
     ),
     ranked_categories AS (
         SELECT
@@ -151,7 +150,7 @@ def build_sql_query(spark, df_business, df_review):
         state,
         category,
         `#`,
-        avg_stars,
+        ROUND(avg_stars, 2) AS avg_stars,
         `5 star %`
     FROM ranked_categories
     WHERE rank <= 3
@@ -175,7 +174,7 @@ elapsed = time.perf_counter() - t0
 
 # Reconstruct small DataFrame from collected rows so .show() doesn't re-run the Spark job
 print(f"\n=== Query results ({MODE}) ===")
-spark.createDataFrame(results, schema=df_query.schema).show(truncate=False)
+spark.createDataFrame(results, schema=df_query.schema).show(n=len(results), truncate=False)
 
 
 # Print the explanation of the Physical Plan and the execution time

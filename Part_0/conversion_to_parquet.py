@@ -11,6 +11,7 @@ spark = (
 
 
 sc = spark.sparkContext
+sc.setLogLevel("WARN")
 
 
 print('Spark version:', spark.version)

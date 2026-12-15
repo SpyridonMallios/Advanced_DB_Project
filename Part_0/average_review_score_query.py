@@ -16,7 +16,9 @@ spark = (
     .appName(f"Benchmark_Review_Average_Score_{MODE}")
     .getOrCreate()
 )
+
 sc = spark.sparkContext
+sc.setLogLevel("WARN")
 
 
 print('Spark version:', spark.version)
@@ -87,7 +89,7 @@ elapsed = time.perf_counter() - t0
 
 # Reconstruct small DataFrame from collected rows so .show() doesn't re-run the Spark job
 print(f"\n=== Query results ({MODE}) ===")
-spark.createDataFrame(results, schema=df_query.schema).show(truncate=False)
+spark.createDataFrame(results, schema=df_query.schema).show(n=len(results), truncate=False)
 
 
 # Print the explanation of the Physical Plan and the execution time
