@@ -132,6 +132,7 @@ df_glove.write.mode("overwrite").parquet(OUT_GLOVE_PATH)
 # Replace zcta field type to be a String type
 acs_base_schema = spark.read \
     .option("header", "true") \
+    .option("sep", ";") \
     .option("inferSchema", "true") \
     .csv(ACS_PATH) \
     .schema
@@ -145,6 +146,7 @@ acs_explicit_schema = T.StructType([
 
 df_acs = spark.read \
     .option("header", "true") \
+    .option("sep", ";") \
     .schema(acs_explicit_schema) \
     .csv(ACS_PATH)
 df_acs.write.mode("overwrite").parquet(OUT_ACS_PATH)
