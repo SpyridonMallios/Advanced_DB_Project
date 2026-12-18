@@ -1,2 +1,3 @@
-# Advanced_DB_Project
-This is the code repository for the lesson Advanced Topics of Databases in NTUA University.
+# Advanced Database Topics Project
+
+This is the codebase for the project of Advanced Database Topics course in NTUA university.
